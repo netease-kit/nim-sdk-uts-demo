@@ -1,8 +1,8 @@
 # nim-uts-sdk-demo
 
-网易云信 IM `nim-uts-sdk`（UTS 插件）的 uni-app x 演示工程。一套代码可编译到 Android / iOS / 鸿蒙三端。
+网易云信 IM / 独立聊天室 `nim-uts-sdk`（UTS 插件）的 uni-app x 演示工程。一套代码可编译到 Android / iOS / 鸿蒙三端。
 
-> 当前版本：1.0.1。三端统一使用 `initNIMSDKJson(options): Promise<...>` 初始化；登录支持 `login` 与
+> 当前版本：1.0.3-beta2。三端统一使用 `initNIMSDKJson(options): Promise<...>` 初始化；登录支持 `login` 与
 > `loginWithProviders`（iOS 的动态 token provider 受桥接限制，需传 `null` 使用静态 token）。
 
 ## 功能
@@ -10,7 +10,13 @@
 - 初始化 `nim-uts-sdk`（`initNIMSDKJson`，Android / iOS / 鸿蒙统一 Promise 形态）
 - 登录 / 动态 token 登录（`login` / `loginWithProviders`，iOS 走静态 token 路径）
 - 登录 / 登出 / 登录状态监听
-- 用户、好友、本地会话、消息、群 5 个常用模块接口测试
+- 首页选择 **IM** 或 **Chatroom** 两个入口
+- Chatroom：独立聊天室初始化、登录、进入 / 退出聊天室（不依赖 IM 登录）
+- Chatroom 会话：收发文本 / 图片 / 音频 / 视频消息，查询历史消息，监听消息和客户端状态
+- Chatroom 成员管理：成员查询、角色修改、拉黑、禁言、临时禁言、踢人、按标签查询/禁言，并监听成员事件
+- Chatroom 队列管理：queueInit / Offer / Poll / Peek / List / Drop / BatchUpdate，并监听队列事件
+- Chatroom 登录信息配置优先、本地缓存兜底；提供“清空本地填写”，公开配置默认留空
+- IM 用户、好友、本地会话、消息、群 5 个常用模块接口测试
 - 页面底部展示接口调用和查询返回结果
 - 页面顶部监听状态区域展示监听回调内容
 
@@ -22,44 +28,64 @@
 
 本仓库已将 `uni_modules/nim-uts-sdk` 加入 `.gitignore`，克隆后工程里**没有这个插件**。
 
-蒸汽模式适配依赖本地插件里的 `initNIMSDKJson` 入口（Android / iOS / 鸿蒙三端统一，返回 Promise），
+请使用 **1.0.3-beta2 及以上**的本地插件版本：该版本包含独立聊天室 API、三端统一的 `initNIMSDKJson` 入口，
 以及消息 / 好友等公共方法内部的 `any -> 原生类型` 归一化逻辑（`createTextMessage`、`sendMessage`、
-`getMessageList`、`addFriend` 等）。**市场版插件没有这些适配**，直接导入会在真机上出现跨桥类型错误。
+`getMessageList`、`addFriend` 等）。**市场版旧插件没有这些能力**，直接导入会编译失败或出现跨桥类型错误。
 
-本工程通过软链接或目录拷贝使用本地 SDK 源码（二选一）：
+把 `uni_modules/nim-uts-sdk` 指向包含上述能力的本地插件目录（软链接或直接拷贝均可）：
 
 ```sh
 ln -s /path/to/nim-uts-sdk/uni_modules/nim-uts-sdk uni_modules/nim-uts-sdk
 # cp -R /path/to/nim-uts-sdk/uni_modules/nim-uts-sdk uni_modules/nim-uts-sdk
 ```
 
-如果换机器或重新克隆，请重新指向包含蒸汽模式适配的本地插件版本。
-
 ### 1. 云信账号信息（必填）
 
-打开 `pages/index/index.uvue`，修改 `DEMO_LOGIN_CONFIG`。其他使用者只需要改这里的 `appKey / accountId / token`：
+公开仓库不提交真实凭据。默认配置文件 `pages/common/demo-config.uts` 中所有字段都为空：
 
 ```uts
-const DEMO_LOGIN_CONFIG : DemoLoginConfig = {
-	appKey: 'your yunxin appKey',
-	accountId: 'login account id',
-	token: 'login token'
+export const DEMO_APP_CONFIG : DemoAppConfig = {
+	appKey: '',
+	accountId: '',
+	token: '',
+	chatroomId: '',
+	chatroomNick: ''
 }
 ```
 
+运行时直接在页面的输入框里填写即可。回填顺序是：**先用 `DEMO_APP_CONFIG` 中的非空字段；某个字段为空时，
+才读取本机上一次保存的值**。这样临时联调可以直接改 `DEMO_APP_CONFIG`，公开仓库保持为空时则复用本机输入。
+
+Demo 会把五个字段保存在本机 Storage（iOS 使用异步接口，Android / Harmony 使用同步接口），下次打开页面自动回填，
+不需要重复填写。Chatroom 初始化页提供“清空本地填写”按钮。也可以临时修改这个文件进行本地调试，
+但提交前必须把真实值清空。
+
+> 脱敏说明：公开仓库中的 `DEMO_APP_CONFIG` 必须保持为空；本机缓存只用于 Demo 回填，不会提交到 Git。
+> Token 输入框默认按密码显示。本地 Storage 不是加密保险箱，请只使用测试账号，并在共用设备上及时清空。
+
 | 字段 | 说明 |
 | --- | --- |
-| `appKey` | 在[云信控制台](https://app.netease.im/)创建应用后获取 |
+| `appKey` | 在[云信控制台](https://app.netease.im/)创建应用后获取；IM 与 Chatroom 共用 |
 | `accountId` | 测试账号的 accid |
 | `token` | 对应 accid 的 token |
+| `chatroomId` | 独立聊天室 roomId；只在 Chatroom Demo 使用 |
+| `chatroomNick` | 进入聊天室时的昵称；留空则使用 accountId |
 
-首页已拆成“初始化”和“登录”两块：先点击“初始化”，成功后再点击“登录”。页面输入框仍可临时修改配置。
+> ⚠️ 不要提交真实 `appKey / accountId / token`。如果这些值曾被提交到公开仓库，请立即在云信控制台轮换 token，并清理 Git 历史中的旧值。
 
-> iOS uni-app-x 当前同步 Storage 桥接存在返回 `undefined` 抛错问题，Demo 在 iOS 下会跳过本地缓存写入。Android / Harmony 仍会通过 `uni.setStorageSync` 保存页面输入值。
+首页只负责选择 **IM** 或 **Chatroom**：
+
+- IM 页保留原有“先初始化、再登录”的流程，登录后可进入用户 / 好友 / 会话 / 消息 / 群页面。
+- Chatroom 页先初始化独立聊天室客户端，再填写账号、Token、roomId 进入聊天室；不依赖 IM 登录。
+
+> iOS 的同步 Storage 桥接在部分 uni-app-x 版本会抛错，Demo 在 iOS 下使用 `uni.setStorage` / `uni.getStorage`
+> 异步读写并在页面加载时回填；Android / Harmony 使用同步 Storage。写入发生在输入框内容变化时，不要求先登录成功。
 
 ### 2. 模块测试说明
 
-登录成功后，可以从首页进入以下模块：
+#### IM
+
+从首页进入 **IM**，初始化并登录成功后，可以继续进入以下模块：
 
 | 模块 | 说明 |
 | --- | --- |
@@ -68,6 +94,29 @@ const DEMO_LOGIN_CONFIG : DemoLoginConfig = {
 | 本地会话 | 获取会话列表、创建会话、删除会话、置顶会话、本地会话监听 |
 | 消息 | 查询消息、创建文本消息、发送消息、消息监听 |
 | 群 | 创建群、获取已加入群列表、获取群资料、获取群成员列表、群监听 |
+
+#### Chatroom
+
+从首页进入 **Chatroom**：
+
+1. 填写 appKey，点击“初始化”，通过 `V2NIMChatroomClient.newInstance()` 创建聊天室客户端。客户端、监听器、进房参数统一使用 V2NIM 前缀。
+2. 填写账号 ID、Token、聊天室 ID；昵称可空。
+3. 点击“进入聊天室”调用独立聊天室 `enter`，点击“退出聊天室”调用 `exit`。
+4. 进入成功后可直接打开以下 Chatroom 页面：
+
+| 页面 | 主要 API | 相关事件 |
+| --- | --- | --- |
+| 收发消息 | `V2NIMChatroomMessageCreator.createTextMessage/createImageMessage/createAudioMessage/createVideoMessage`、`sendMessage`、`getMessageList`、`getMessageListByTag` | `V2NIMChatroomListener.onReceiveMessages/onSendMessage`；`V2NIMChatroomClientListener.onChatroomStatus/onChatroomEntered/onChatroomExited/onChatroomKicked` |
+| 成员管理 | `getMemberListByOption`、`getMemberByIds`、`getMemberListByTag`、`getMemberCountByTag`、`updateMemberRole`、`setMemberBlockedStatus`、`setMemberChatBannedStatus`、`setMemberTempChatBanned`、`setTempChatBannedByTag`、`kickMember`、`updateSelfMemberInfo` | `V2NIMChatroomListener.onChatroomMemberEnter/onChatroomMemberExit/onChatroomMemberRoleUpdated/onChatroomMemberInfoUpdated/onChatroomTagsUpdated/onChatroomInfoUpdated/onChatroomChatBannedUpdated/onSelfChatBannedUpdated/onSelfTempChatBannedUpdated` |
+| 队列管理 | `queueInit`、`queueOffer`、`queuePoll`、`queuePeek`、`queueList`、`queueDrop`、`queueBatchUpdate` | `V2NIMChatroomQueueListener.onChatroomQueueOffered/onChatroomQueuePolled/onChatroomQueueDropped/onChatroomQueuePartCleared/onChatroomQueueBatchUpdated/onChatroomQueueBatchOffered` |
+
+每个 Chatroom 子页面都会在 `addChatroomListener` / `addQueueListener` 之后把回调事件追加到页面的事件区域，
+可以直接对照事件名观察触发顺序。
+
+> 音频 / 视频消息需要设备本地文件路径。Demo 提供路径输入框，便于在不同平台上直接填入相册、文件选择器或录音模块返回的真实路径；图片消息使用 `uni.chooseImage` 选择。
+
+IM 与 Chatroom 共用同一个 appKey；如果当前进程已经用相同 appKey 初始化过 IM，Chatroom 页会复用
+已初始化的 SDK，不会重复初始化。
 
 列表类接口拉取成功后，会自动把第一条数据回填到后续操作使用的输入框。例如本地会话页获取会话列表后，会把第一条 `conversationId` 填入“会话 ID”，后续可以直接点击置顶或删除。
 
@@ -82,8 +131,8 @@ const DEMO_LOGIN_CONFIG : DemoLoginConfig = {
 
 ### 4. Android / iOS
 
-- Android：`manifest.json` 的 `app-android` 段用默认配置即可，无需额外证书（debug keystore 由 HBuilderX 自动管理）。
-- iOS：首次运行需在 HBuilderX 里配置开发者证书 / profile。
+- Android：`manifest.json` 的 `app-android` 段用默认配置即可，无需额外证书（debug keystore 由 HBuilderX 自动管理）。如果要实际调用 UTS 插件的原生能力，需要制作并使用**自定义基座**；标准基座只能编译，插件原生依赖不会生效。
+- iOS：首次运行需在 HBuilderX 里配置开发者证书 / profile，同样需要使用包含 `nim-uts-sdk` 的自定义基座。
 
 ## 运行
 
@@ -219,9 +268,18 @@ friendService.addFriend(accountId, { addMode: 2, postscript: 'hi' })
 
 ```
 .
-├── pages/index/index.uvue        # 首页：默认配置 + 初始化 + 登录 + 模块入口
-├── pages/common/demo-utils.uts   # Demo 公共工具：输入框缓存封装
-├── pages/user/user.uvue          # 用户模块常用接口
+├── pages/index/index.uvue           # 首页：选择 IM / Chatroom 入口
+├── pages/im/im-init.uvue            # IM：初始化 + 登录 + 模块入口
+├── pages/chatroom/chatroom-init.uvue    # Chatroom：初始化 + 进入/退出 + 模块入口
+├── pages/chatroom/chatroom-message.uvue # Chatroom：文本/图片/音频/视频消息、历史和监听
+├── pages/chatroom/chatroom-member.uvue  # Chatroom：成员查询/管理/事件
+├── pages/chatroom/chatroom-queue.uvue   # Chatroom：队列操作/事件
+├── pages/common/chatroom-session.uts   # Chatroom 跨页面会话状态
+├── pages/common/chatroom-toast.uts     # Chatroom 操作结果提示
+├── pages/common/demo-config.uts     # 公开配置（默认留空，禁止提交真实凭据）
+├── pages/common/demo-sdk-state.uts  # 进程内 SDK 初始化状态，供 IM/Chatroom 共用
+├── pages/common/demo-utils.uts      # Demo 公共工具：输入框缓存封装
+├── pages/user/user.uvue             # 用户模块常用接口
 ├── pages/friend/friend.uvue      # 好友模块常用接口
 ├── pages/local-conversation/     # 本地会话模块常用接口
 ├── pages/message/message.uvue    # 消息模块常用接口
